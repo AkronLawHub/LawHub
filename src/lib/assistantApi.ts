@@ -1,5 +1,7 @@
 export type AssistantAction =
+  | "create_course"
   | "create_event"
+  | "add_organization"
   | "log_service_hours"
   | "add_assignment"
   | "add_reading"
@@ -15,6 +17,17 @@ export type AssistantActionEnvelope = {
   eventTitle: string | null;
   organizationName: string | null;
   courseTitle: string | null;
+  courseCode: string | null;
+  courseTerm: string | null;
+  courseCredits: number | null;
+  courseStatus: string | null;
+  professor: string | null;
+  meeting: string | null;
+  room: string | null;
+  requirements: string | null;
+  grade: string | null;
+  organizationRole: string | null;
+  organizationCategory: string | null;
   startIso: string | null;
   dueIso: string | null;
   serviceDateIso: string | null;

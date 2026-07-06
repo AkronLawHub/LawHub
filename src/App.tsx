@@ -846,6 +846,38 @@ function makeSlug(value: string, prefix: string) {
   return `${prefix}-${slug || Math.random().toString(36).slice(2, 8)}`;
 }
 
+function makeUniqueSlug(value: string, prefix: string, existingIds: string[]) {
+  const base = makeSlug(value, prefix);
+  if (!existingIds.includes(base)) return base;
+
+  let index = 2;
+  let next = `${base}-${index}`;
+  while (existingIds.includes(next)) {
+    index += 1;
+    next = `${base}-${index}`;
+  }
+  return next;
+}
+
+function normalizeCourseStatus(value?: string | null): CourseStatus {
+  if (value === "past" || value === "current" || value === "future") return value;
+
+  const lower = value?.toLowerCase() ?? "";
+  if (lower.includes("past") || lower.includes("completed") || lower.includes("previous")) return "past";
+  if (lower.includes("current") || lower.includes("present") || lower.includes("taking")) return "current";
+  return "future";
+}
+
+function normalizeGrade(value?: string | null): Grade | undefined {
+  const grade = value?.trim().toUpperCase() as Grade | undefined;
+  return grade && grade in gradePoints ? grade : undefined;
+}
+
+function normalizeRequirements(value?: string | null) {
+  const requirements = splitList(value || "Elective");
+  return requirements.length ? requirements : ["Elective"];
+}
+
 function adjustOrganizationEventCount(
   organization: Organization,
   oldEvent?: LawEvent,
@@ -2264,6 +2296,79 @@ function App() {
       return true;
     }
 
+    if (action.action === "create_course") {
+      const title = action.courseTitle || action.title || "New Law Course";
+      const credits = Number.isFinite(action.courseCredits) ? Math.max(0, action.courseCredits ?? 3) : 3;
+      const grade = normalizeGrade(action.grade);
+      const course: Course = {
+        id: makeUniqueSlug(title, "course", data.courses.map((item) => item.id)),
+        code: action.courseCode || "LAW TBD",
+        title,
+        term: action.courseTerm || "Planned term",
+        credits,
+        status: normalizeCourseStatus(action.courseStatus),
+        professor: action.professor || "TBD",
+        meeting: action.meeting || "Planned",
+        room: action.room || "TBD",
+        grade,
+        earnedGradePoints: grade ? calculateEarnedGradePoints(grade, credits) : undefined,
+        color: "#2454c6",
+        requirements: normalizeRequirements(action.requirements),
+      };
+
+      setData((current) => ({
+        ...current,
+        courses: [course, ...current.courses],
+      }));
+      setUndoAction(() => () =>
+        setData((current) => ({
+          ...current,
+          courses: current.courses.filter((item) => item.id !== course.id),
+        })),
+      );
+      addActivity("system", `Added ${course.title} to course plan.`);
+      setAssistantResult({
+        title: action.title || "Class added",
+        detail: action.detail || `${course.title} is now in your ${course.term} plan.`,
+        icon: School,
+      });
+      setActiveView("classes");
+      return true;
+    }
+
+    if (action.action === "add_organization") {
+      const name = action.organizationName || action.title || "New Organization";
+      const organization: Organization = {
+        id: makeUniqueSlug(name, "org", data.organizations.map((item) => item.id)),
+        name,
+        role: action.organizationRole || "Member",
+        category: action.organizationCategory || "Student organization",
+        hours: 0,
+        eventsAttended: 0,
+        accent: "#2454c6",
+        aliases: normalizeRequirements(name),
+      };
+
+      setData((current) => ({
+        ...current,
+        organizations: [organization, ...current.organizations],
+      }));
+      setUndoAction(() => () =>
+        setData((current) => ({
+          ...current,
+          organizations: current.organizations.filter((item) => item.id !== organization.id),
+        })),
+      );
+      addActivity("system", `Added ${organization.name}.`);
+      setAssistantResult({
+        title: action.title || "Organization added",
+        detail: action.detail || `${organization.name} is now part of your law-school involvement tracker.`,
+        icon: Users,
+      });
+      setActiveView("organizations");
+      return true;
+    }
+
     if (action.action === "create_event") {
       const start = action.startIso ? new Date(action.startIso) : new Date();
       const org = findOrganization(action.organizationName ?? action.eventTitle);
@@ -2332,7 +2437,24 @@ function App() {
     }
 
     if (action.action === "add_assignment" || action.action === "add_reading") {
-      const course = findCourse(action.courseTitle) ?? data.courses[0];
+      const matchedCourse = findCourse(action.courseTitle);
+      const createdCourse: Course | null = matchedCourse || data.courses[0]
+        ? null
+        : {
+            id: makeUniqueSlug(action.courseTitle || "General Law School", "course", data.courses.map((item) => item.id)),
+            code: action.courseCode || "LAW TBD",
+            title: action.courseTitle || "General Law School",
+            term: action.courseTerm || "Planned term",
+            credits: 0,
+            status: "current",
+            professor: "TBD",
+            meeting: "Planned",
+            room: "TBD",
+            color: "#2454c6",
+            requirements: ["Administrative"],
+          };
+      const course = matchedCourse ?? data.courses[0] ?? createdCourse;
+      if (!course) return false;
       const due = action.dueIso ?? action.startIso ?? new Date().toISOString();
       const assignment: Assignment = {
         id: id("assignment"),
@@ -2357,12 +2479,16 @@ function App() {
 
       setData((current) => ({
         ...current,
+        courses: createdCourse ? [createdCourse, ...current.courses] : current.courses,
         assignments: [assignment, ...current.assignments],
         readings: reading ? [reading, ...current.readings] : current.readings,
       }));
       setUndoAction(() => () =>
         setData((current) => ({
           ...current,
+          courses: createdCourse
+            ? current.courses.filter((item) => item.id !== createdCourse.id)
+            : current.courses,
           assignments: current.assignments.filter((item) => item.id !== assignment.id),
           readings: current.readings.filter((item) => item.id !== reading?.id),
         })),
