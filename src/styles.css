@@ -857,7 +857,7 @@ input:disabled {
 }
 
 .management-row.code-row {
-  grid-template-columns: minmax(0, 1fr) 120px auto minmax(172px, auto);
+  grid-template-columns: minmax(0, 1fr) 120px auto auto;
 }
 
 .management-actions {

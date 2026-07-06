@@ -1430,24 +1430,6 @@ function App() {
     await loadManagementData();
   }
 
-  async function handleAccessCodeToggle(code: AccessCode) {
-    if (!supabase || !isAdmin) return;
-
-    setManagementStatus(code.disabled ? "Reactivating access code" : "Disabling access code");
-    const { error } = await supabase
-      .from("law_hub_access_codes")
-      .update({ disabled: !code.disabled })
-      .eq("id", code.id);
-
-    if (error) {
-      setManagementStatus(error.message);
-      return;
-    }
-
-    setManagementStatus(code.disabled ? "Access code reactivated" : "Access code disabled");
-    await loadManagementData();
-  }
-
   async function handleAccessCodeDelete(code: AccessCode) {
     if (!supabase || !isAdmin) return;
 
@@ -2987,7 +2969,6 @@ function App() {
             onRefresh={loadManagementData}
             onCreateCode={handleAccessCodeCreate}
             onDeleteProfile={handleProfileDelete}
-            onToggleCode={handleAccessCodeToggle}
             onDeleteCode={handleAccessCodeDelete}
           />
         )}
@@ -4233,7 +4214,6 @@ function ManagementView({
   onRefresh,
   onCreateCode,
   onDeleteProfile,
-  onToggleCode,
   onDeleteCode,
 }: {
   profiles: ManagedProfile[];
@@ -4248,7 +4228,6 @@ function ManagementView({
   onRefresh: () => void;
   onCreateCode: (event: FormEvent<HTMLFormElement>) => void;
   onDeleteProfile: (profile: ManagedProfile) => void;
-  onToggleCode: (code: AccessCode) => void;
   onDeleteCode: (code: AccessCode) => void;
 }) {
   return (
@@ -4350,13 +4329,10 @@ function ManagementView({
                   <span>
                     {code.uses}/{code.max_uses} used
                   </span>
-                  <span className={code.disabled || isUsedUp ? "pill" : "pill success"}>
-                    {code.disabled ? "disabled" : isUsedUp ? "used up" : "active"}
+                  <span className={isUsedUp ? "pill" : "pill success"}>
+                    {isUsedUp ? "used up" : "active"}
                   </span>
                   <div className="management-actions">
-                    <button className="secondary-action compact" type="button" onClick={() => onToggleCode(code)}>
-                      {code.disabled ? "Reactivate" : "Disable"}
-                    </button>
                     <button className="danger-action compact" type="button" onClick={() => onDeleteCode(code)}>
                       Delete
                     </button>
