@@ -616,13 +616,40 @@ function makeEmptyData(): LawHubData {
   };
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function normalizeLawHubData(value: unknown, fallback: LawHubData = makeEmptyData()): LawHubData {
+  if (!isRecord(value)) return fallback;
+
+  return {
+    courses: Array.isArray(value.courses) ? (value.courses as Course[]) : fallback.courses,
+    assignments: Array.isArray(value.assignments)
+      ? (value.assignments as Assignment[])
+      : fallback.assignments,
+    readings: Array.isArray(value.readings) ? (value.readings as Reading[]) : fallback.readings,
+    organizations: Array.isArray(value.organizations)
+      ? (value.organizations as Organization[])
+      : fallback.organizations,
+    events: Array.isArray(value.events) ? (value.events as LawEvent[]) : fallback.events,
+    serviceEntries: Array.isArray(value.serviceEntries)
+      ? (value.serviceEntries as ServiceEntry[])
+      : fallback.serviceEntries,
+    connections: Array.isArray(value.connections)
+      ? (value.connections as Connection[])
+      : fallback.connections,
+    activities: Array.isArray(value.activities) ? (value.activities as Activity[]) : fallback.activities,
+  };
+}
+
 function readStoredData() {
   const fallback = makeInitialData();
 
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
     if (!stored) return fallback;
-    return JSON.parse(stored) as LawHubData;
+    return normalizeLawHubData(JSON.parse(stored), fallback);
   } catch {
     return fallback;
   }
@@ -1045,7 +1072,7 @@ function App() {
       setCloudUser({ ...user, displayName, accessStatus: "active" });
 
       if (profile) {
-        setData((profile.data as LawHubData | null) ?? makeEmptyData());
+        setData(normalizeLawHubData(profile.data));
         setCloudReady(true);
         setSyncStatus("Cloud workspace ready");
         return;

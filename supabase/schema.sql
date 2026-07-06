@@ -5,7 +5,7 @@ create table if not exists public.law_hub_profiles (
   access_status text not null default 'active',
   access_revoked_at timestamptz,
   access_code_id uuid,
-  data jsonb not null default '{}'::jsonb,
+  data jsonb not null default '{"courses":[],"assignments":[],"readings":[],"organizations":[],"events":[],"serviceEntries":[],"connections":[],"activities":[]}'::jsonb,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -15,6 +15,9 @@ alter table public.law_hub_profiles
   add column if not exists access_status text not null default 'active',
   add column if not exists access_revoked_at timestamptz,
   add column if not exists access_code_id uuid;
+
+alter table public.law_hub_profiles
+  alter column data set default '{"courses":[],"assignments":[],"readings":[],"organizations":[],"events":[],"serviceEntries":[],"connections":[],"activities":[]}'::jsonb;
 
 create table if not exists public.law_hub_access_codes (
   id uuid primary key default gen_random_uuid(),
@@ -179,7 +182,7 @@ begin
       signup_email,
       nullif(trim(display_name_input), ''),
       'active',
-      '{}'::jsonb
+      '{"courses":[],"assignments":[],"readings":[],"organizations":[],"events":[],"serviceEntries":[],"connections":[],"activities":[]}'::jsonb
     )
     on conflict (id) do update
       set email = excluded.email,
@@ -219,7 +222,7 @@ begin
     nullif(trim(display_name_input), ''),
     'active',
     matched_code.id,
-    '{}'::jsonb
+    '{"courses":[],"assignments":[],"readings":[],"organizations":[],"events":[],"serviceEntries":[],"connections":[],"activities":[]}'::jsonb
   )
   on conflict (id) do update
     set email = excluded.email,
