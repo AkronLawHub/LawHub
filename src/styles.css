@@ -813,6 +813,10 @@ input:disabled {
   font-size: 0.86rem;
 }
 
+.management-refresh {
+  white-space: nowrap;
+}
+
 .management-table {
   display: grid;
   gap: 10px;
@@ -853,7 +857,13 @@ input:disabled {
 }
 
 .management-row.code-row {
-  grid-template-columns: minmax(0, 1fr) 120px auto auto;
+  grid-template-columns: minmax(0, 1fr) 120px auto minmax(172px, auto);
+}
+
+.management-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 .primary-action.compact,
@@ -2069,6 +2079,11 @@ input:disabled {
   .form-grid.three,
   .detail-list div {
     grid-template-columns: 1fr;
+  }
+
+  .management-actions {
+    justify-content: flex-start;
+    flex-wrap: wrap;
   }
 
   .work-check,

@@ -25,6 +25,7 @@ import {
   Network,
   Pencil,
   Plus,
+  RefreshCw,
   Scale,
   School,
   Send,
@@ -1444,6 +1445,28 @@ function App() {
     }
 
     setManagementStatus(code.disabled ? "Access code reactivated" : "Access code disabled");
+    await loadManagementData();
+  }
+
+  async function handleAccessCodeDelete(code: AccessCode) {
+    if (!supabase || !isAdmin) return;
+
+    const confirmed = window.confirm(
+      `Permanently delete access code ${code.code}? Anyone who has not already used it will no longer be able to sign up with it.`,
+    );
+
+    if (!confirmed) return;
+
+    setManagementStatus("Deleting access code");
+    const { error } = await supabase.from("law_hub_access_codes").delete().eq("id", code.id);
+
+    if (error) {
+      setManagementStatus(error.message);
+      return;
+    }
+
+    setAccessCodes((current) => current.filter((item) => item.id !== code.id));
+    setManagementStatus("Access code deleted");
     await loadManagementData();
   }
 
@@ -2965,6 +2988,7 @@ function App() {
             onCreateCode={handleAccessCodeCreate}
             onDeleteProfile={handleProfileDelete}
             onToggleCode={handleAccessCodeToggle}
+            onDeleteCode={handleAccessCodeDelete}
           />
         )}
       </main>
@@ -4210,6 +4234,7 @@ function ManagementView({
   onCreateCode,
   onDeleteProfile,
   onToggleCode,
+  onDeleteCode,
 }: {
   profiles: ManagedProfile[];
   accessCodes: AccessCode[];
@@ -4224,6 +4249,7 @@ function ManagementView({
   onCreateCode: (event: FormEvent<HTMLFormElement>) => void;
   onDeleteProfile: (profile: ManagedProfile) => void;
   onToggleCode: (code: AccessCode) => void;
+  onDeleteCode: (code: AccessCode) => void;
 }) {
   return (
     <div className="view-stack">
@@ -4236,9 +4262,9 @@ function ManagementView({
           <h2>Access management</h2>
           <p>Review signed-up users, delete accounts, and create invite codes.</p>
         </div>
-        <button className="secondary-action" type="button" onClick={onRefresh}>
-          <Cloud size={16} />
-          Refresh
+        <button className="secondary-action management-refresh" type="button" onClick={onRefresh}>
+          <RefreshCw size={16} />
+          Refresh users and codes
         </button>
       </section>
 
@@ -4327,9 +4353,14 @@ function ManagementView({
                   <span className={code.disabled || isUsedUp ? "pill" : "pill success"}>
                     {code.disabled ? "disabled" : isUsedUp ? "used up" : "active"}
                   </span>
-                  <button className="secondary-action compact" type="button" onClick={() => onToggleCode(code)}>
-                    {code.disabled ? "Reactivate" : "Disable"}
-                  </button>
+                  <div className="management-actions">
+                    <button className="secondary-action compact" type="button" onClick={() => onToggleCode(code)}>
+                      {code.disabled ? "Reactivate" : "Disable"}
+                    </button>
+                    <button className="danger-action compact" type="button" onClick={() => onDeleteCode(code)}>
+                      Delete
+                    </button>
+                  </div>
                 </article>
               );
             })
