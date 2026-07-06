@@ -874,7 +874,10 @@ function normalizeGrade(value?: string | null): Grade | undefined {
 }
 
 function normalizeRequirements(value?: string | null) {
-  const requirements = splitList(value || "Elective");
+  const requirements = (value || "Elective")
+    .split(/,|;|\band\b|&/i)
+    .map((item) => item.trim())
+    .filter(Boolean);
   return requirements.length ? requirements : ["Elective"];
 }
 
