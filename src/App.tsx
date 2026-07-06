@@ -1262,10 +1262,11 @@ function App() {
             email: normalizedEmail,
             password: authPassword,
           })
-        : await supabase.auth.signUp({
+          : await supabase.auth.signUp({
             email: normalizedEmail,
             password: authPassword,
             options: {
+              emailRedirectTo: window.location.origin,
               data: {
                 display_name: authName.trim(),
                 full_name: authName.trim(),
