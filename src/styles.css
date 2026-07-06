@@ -1678,6 +1678,42 @@ input:disabled {
   font-size: 0.9rem;
 }
 
+.assistant-thread {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+  padding-right: 2px;
+  max-height: min(34vh, 280px);
+  overflow-y: auto;
+}
+
+.assistant-message {
+  display: grid;
+  gap: 4px;
+  padding: 10px;
+  background: #f7f8fb;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.assistant-message.user {
+  background: #f2f5ff;
+  border-color: rgba(7, 12, 114, 0.14);
+}
+
+.assistant-message span {
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 900;
+  text-transform: uppercase;
+}
+
+.assistant-message p {
+  color: var(--ink);
+  font-size: 0.87rem;
+  line-height: 1.4;
+}
+
 .assistant-form {
   gap: 8px;
   margin-top: 14px;

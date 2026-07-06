@@ -45,6 +45,7 @@ import {
   isAssistantApiEnabled,
   requestAssistantAction,
   type AssistantActionEnvelope,
+  type AssistantConversationMessage,
 } from "./lib/assistantApi";
 import { isSupabaseConfigured, supabase, type CloudUser } from "./lib/supabase";
 
@@ -206,6 +207,8 @@ type AssistantResult = {
   detail: string;
   icon: LucideIcon;
 };
+
+type AssistantChatMessage = AssistantConversationMessage;
 
 type DegreeAuditItem = {
   key: string;
@@ -974,6 +977,12 @@ function App() {
     detail: "Your Akron Law workspace is online.",
     icon: ShieldCheck,
   });
+  const [assistantConversation, setAssistantConversation] = useState<AssistantChatMessage[]>([
+    {
+      role: "assistant",
+      content: "Ask me about Law Hub, or tell me what to add to your school workspace.",
+    },
+  ]);
   const [listening, setListening] = useState(false);
   const [undoAction, setUndoAction] = useState<(() => void) | null>(null);
   const [cloudUser, setCloudUser] = useState<CloudUser | null>(null);
@@ -2234,6 +2243,17 @@ function App() {
     });
   }
 
+  function appendAssistantConversation(message: AssistantChatMessage) {
+    setAssistantConversation((current) => [...current, message].slice(-10));
+  }
+
+  function rememberAssistantReply(title: string, detail: string) {
+    appendAssistantConversation({
+      role: "assistant",
+      content: `${title}: ${detail}`,
+    });
+  }
+
   function applyAssistantAction(action: AssistantActionEnvelope) {
     if (action.needsConfirmation && action.action !== "answer_gpa" && action.action !== "none") {
       setAssistantResult({
@@ -2418,30 +2438,40 @@ function App() {
     const command = rawCommand.trim();
     if (!command) return;
 
+    const userMessage: AssistantChatMessage = { role: "user", content: command };
+    const nextConversation = [...assistantConversation, userMessage].slice(-10);
+    setAssistantConversation(nextConversation);
+
     setAssistantResult({
       title: isAssistantApiEnabled ? "Thinking" : "Parsing",
       detail: isAssistantApiEnabled
-        ? "The AI assistant is staging the safest app action."
+        ? "The AI assistant is reading your request."
         : "The local command engine is reading your request.",
       icon: Sparkles,
     });
 
     if (isAssistantApiEnabled) {
       try {
-        const action = await requestAssistantAction(command, data);
+        const action = await requestAssistantAction(command, data, nextConversation);
         if (action && applyAssistantAction(action)) {
+          rememberAssistantReply(
+            action.title || (action.action === "none" ? "Law Hub Assistant" : "Done"),
+            action.detail || "I handled that in Law Hub.",
+          );
           setAssistantInput("");
           return;
         }
       } catch (error) {
+        const detail =
+          error instanceof Error
+            ? `${error.message} Falling back to the local command engine.`
+            : "Falling back to the local command engine.";
         setAssistantResult({
           title: "AI fallback active",
-          detail:
-            error instanceof Error
-              ? `${error.message} Falling back to the local command engine.`
-              : "Falling back to the local command engine.",
+          detail,
           icon: Bot,
         });
+        rememberAssistantReply("AI fallback active", detail);
       }
     }
 
@@ -2999,6 +3029,15 @@ function App() {
             <strong>{assistantResult.title}</strong>
             <p>{assistantResult.detail}</p>
           </div>
+        </div>
+
+        <div className="assistant-thread" aria-label="Assistant conversation">
+          {assistantConversation.map((message, index) => (
+            <div className={`assistant-message ${message.role}`} key={`${message.role}-${index}`}>
+              <span>{message.role === "user" ? "You" : "Assistant"}</span>
+              <p>{message.content}</p>
+            </div>
+          ))}
         </div>
 
         <form className="assistant-form" onSubmit={handleAssistantSubmit}>

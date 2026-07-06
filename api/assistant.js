@@ -4,7 +4,7 @@ const actionTool = {
   type: "function",
   name: "stage_law_hub_action",
   description:
-    "Stage exactly one safe Law Hub app action from a student command. The browser app will execute the action.",
+    "Stage exactly one safe Law Hub app action when the student asks to create or log something. The browser app will execute the action.",
   strict: true,
   parameters: {
     type: "object",
@@ -86,6 +86,32 @@ function readJsonBody(req) {
   });
 }
 
+function emptyActionResponse(title, detail) {
+  return {
+    source: "openai",
+    action: "none",
+    title,
+    detail,
+    eventTitle: null,
+    organizationName: null,
+    courseTitle: null,
+    startIso: null,
+    dueIso: null,
+    serviceDateIso: null,
+    location: null,
+    reminder: null,
+    hours: null,
+    supervisor: null,
+    contactName: null,
+    contactTitle: null,
+    contactOrganization: null,
+    email: null,
+    pages: null,
+    note: null,
+    needsConfirmation: false,
+  };
+}
+
 export default async function handler(req, res) {
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
@@ -110,6 +136,15 @@ export default async function handler(req, res) {
     const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
     const model = process.env.OPENAI_MODEL || "gpt-5.5";
     const workspace = JSON.stringify(body.workspaceSnapshot ?? {}).slice(0, 18000);
+    const conversationHistory = Array.isArray(body.conversationHistory)
+      ? body.conversationHistory
+          .slice(-8, -1)
+          .filter((message) => message?.role === "user" || message?.role === "assistant")
+          .map((message) => ({
+            role: message.role,
+            content: String(message.content ?? "").slice(0, 1200),
+          }))
+      : [];
 
     const response = await openai.responses.create({
       model,
@@ -117,8 +152,9 @@ export default async function handler(req, res) {
         {
           role: "system",
           content:
-            "You are the Law Hub Assistant for an Akron Law student. Convert natural language into one precise app action. Prefer safe defaults: reminder 30 min before, location TBD, supervisor Pending, status pending. Never invent grades or official school requirements. Use ISO 8601 date-times. For destructive or ambiguous commands, return action none or needsConfirmation true.",
+            "You are the Law Hub Assistant inside a law school management app for an Akron Law student. You can have a concise, helpful conversation about how to use the software, what the app tracks, and the student's current workspace snapshot. You can also stage app actions with the tool when the student asks to add an event, log service hours, add an assignment, add a reading, add a contact, or ask a GPA scenario. For normal questions, answer directly without calling the tool. Do not give legal advice or invent official school requirements; tell the student to verify official requirements with Akron Law when needed. For app actions, prefer safe defaults: reminder 30 min before, location TBD, supervisor Pending, status pending. Use ISO 8601 date-times. For destructive or ambiguous commands, call the tool with action none or needsConfirmation true.",
         },
+        ...conversationHistory,
         {
           role: "user",
           content: JSON.stringify({
@@ -130,7 +166,7 @@ export default async function handler(req, res) {
         },
       ],
       tools: [actionTool],
-      tool_choice: { type: "function", name: "stage_law_hub_action" },
+      tool_choice: "auto",
       max_output_tokens: 900,
     });
 
@@ -138,29 +174,12 @@ export default async function handler(req, res) {
     const args = toolCall?.arguments ? JSON.parse(toolCall.arguments) : null;
 
     if (!args) {
-      res.status(200).json({
-        source: "openai",
-        action: "none",
-        title: "No action staged",
-        detail: response.output_text || "The assistant could not confidently stage an app action.",
-        eventTitle: null,
-        organizationName: null,
-        courseTitle: null,
-        startIso: null,
-        dueIso: null,
-        serviceDateIso: null,
-        location: null,
-        reminder: null,
-        hours: null,
-        supervisor: null,
-        contactName: null,
-        contactTitle: null,
-        contactOrganization: null,
-        email: null,
-        pages: null,
-        note: null,
-        needsConfirmation: true,
-      });
+      res.status(200).json(
+        emptyActionResponse(
+          "Law Hub Assistant",
+          response.output_text || "I can answer Law Hub questions or help add items to your workspace.",
+        ),
+      );
       return;
     }
 

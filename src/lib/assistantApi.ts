@@ -31,9 +31,18 @@ export type AssistantActionEnvelope = {
   needsConfirmation: boolean;
 };
 
+export type AssistantConversationMessage = {
+  role: "user" | "assistant";
+  content: string;
+};
+
 export const isAssistantApiEnabled = import.meta.env.VITE_LAW_HUB_AI_MODE === "api";
 
-export async function requestAssistantAction(command: string, workspaceSnapshot: unknown) {
+export async function requestAssistantAction(
+  command: string,
+  workspaceSnapshot: unknown,
+  conversationHistory: AssistantConversationMessage[] = [],
+) {
   if (!isAssistantApiEnabled) return null;
 
   const response = await fetch("/api/assistant", {
@@ -44,6 +53,7 @@ export async function requestAssistantAction(command: string, workspaceSnapshot:
     body: JSON.stringify({
       command,
       workspaceSnapshot,
+      conversationHistory,
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       todayIso: new Date().toISOString(),
     }),
