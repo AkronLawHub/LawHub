@@ -1,4 +1,4 @@
-const CACHE_NAME = "law-hub-shell-v1";
+const CACHE_NAME = "law-hub-shell-v2";
 const APP_SHELL = ["/", "/manifest.json", "/akron-law-mark.svg"];
 
 self.addEventListener("install", (event) => {
@@ -23,6 +23,7 @@ self.addEventListener("fetch", (event) => {
   const request = event.request;
 
   if (request.method !== "GET") return;
+  if (new URL(request.url).pathname.startsWith("/api/")) return;
 
   if (request.mode === "navigate") {
     event.respondWith(
@@ -38,18 +39,18 @@ self.addEventListener("fetch", (event) => {
   }
 
   event.respondWith(
-    caches.match(request).then((cached) => {
-      const network = fetch(request)
-        .then((response) => {
-          if (response.ok) {
-            const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-          }
-          return response;
-        })
-        .catch(() => cached);
-
-      return cached || network;
-    }),
+    fetch(request)
+      .then((response) => {
+        if (response.ok) {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+        }
+        return response;
+      })
+      .catch(() => caches.match(request))
+      .then((response) => {
+        if (response) return response;
+        return caches.match("/");
+      }),
   );
 });
