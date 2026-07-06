@@ -1,0 +1,17 @@
+{
+  "name": "Law Hub",
+  "short_name": "Law Hub",
+  "description": "A premium law school command center for classes, degree progress, GPA, service, events, and professional connections.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f7f8fb",
+  "theme_color": "#070c72",
+  "icons": [
+    {
+      "src": "/akron-law-mark.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

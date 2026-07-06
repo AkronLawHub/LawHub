@@ -1,0 +1,15 @@
+{
+  "buildCommand": "pnpm build",
+  "outputDirectory": "dist",
+  "functions": {
+    "api/assistant.js": {
+      "maxDuration": 30
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/((?!api/.*|assets/.*|manifest.json|akron-law-mark.svg).*)",
+      "destination": "/index.html"
+    }
+  ]
+}
