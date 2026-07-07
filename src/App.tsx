@@ -315,6 +315,8 @@ const formatTime = new Intl.DateTimeFormat("en-US", {
   minute: "2-digit",
 });
 
+const ACTIVE_USAGE_FLUSH_MS = 10000;
+
 function id(prefix: string) {
   return `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
 }
@@ -656,6 +658,8 @@ function normalizeLawHubData(value: unknown, fallback: LawHubData = makeEmptyDat
 
 function formatActiveMinutes(seconds?: number | null) {
   const safeSeconds = Number.isFinite(seconds) ? Math.max(0, seconds as number) : 0;
+  if (safeSeconds > 0 && safeSeconds < 60) return `${Math.floor(safeSeconds)} sec`;
+
   const minutes = Math.floor(safeSeconds / 60);
   if (minutes < 1) return "0 min";
   if (minutes < 60) return `${minutes} min`;
@@ -1064,6 +1068,7 @@ function App() {
   const [newCodeMaxUses, setNewCodeMaxUses] = useState("1");
   const pendingAccessCodeRef = useRef("");
   const activeUsageStartedAtRef = useRef<number | null>(null);
+  const flushActiveUsageRef = useRef<() => void>(() => undefined);
   const [syllabusFileName, setSyllabusFileName] = useState("");
   const [cardFileName, setCardFileName] = useState("");
   const [scenarioGrades, setScenarioGrades] = useState<Record<string, Grade>>({
@@ -1277,6 +1282,7 @@ function App() {
   useEffect(() => {
     if (!cloudUser || !cloudReady) {
       activeUsageStartedAtRef.current = null;
+      flushActiveUsageRef.current = () => undefined;
       return;
     }
 
@@ -1296,6 +1302,8 @@ function App() {
       }));
     }
 
+    flushActiveUsageRef.current = flushActiveUsage;
+
     function syncVisibilityState() {
       if (document.visibilityState === "visible") {
         activeUsageStartedAtRef.current = Date.now();
@@ -1309,21 +1317,41 @@ function App() {
     syncVisibilityState();
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") flushActiveUsage();
-    }, 15000);
+    }, ACTIVE_USAGE_FLUSH_MS);
 
-    window.addEventListener("visibilitychange", syncVisibilityState);
+    document.addEventListener("visibilitychange", syncVisibilityState);
     window.addEventListener("pagehide", flushActiveUsage);
     window.addEventListener("beforeunload", flushActiveUsage);
 
     return () => {
       window.clearInterval(timer);
-      window.removeEventListener("visibilitychange", syncVisibilityState);
+      document.removeEventListener("visibilitychange", syncVisibilityState);
       window.removeEventListener("pagehide", flushActiveUsage);
       window.removeEventListener("beforeunload", flushActiveUsage);
       flushActiveUsage();
+      flushActiveUsageRef.current = () => undefined;
       activeUsageStartedAtRef.current = null;
     };
   }, [cloudReady, cloudUser]);
+
+  useEffect(() => {
+    if (!isAdmin || !cloudUser) return;
+
+    setManagedProfiles((current) =>
+      current.map((profile) =>
+        profile.id === cloudUser.id
+          ? {
+              ...profile,
+              data: {
+                ...(profile.data ?? {}),
+                usageSeconds: data.usageSeconds,
+              },
+              updated_at: new Date().toISOString(),
+            }
+          : profile,
+      ),
+    );
+  }, [cloudUser, data.usageSeconds, isAdmin]);
 
   useEffect(() => {
     if (!isAdmin || !cloudReady) return;
@@ -1464,6 +1492,7 @@ function App() {
   async function loadManagementData() {
     if (!supabase || !isAdmin) return;
 
+    flushActiveUsageRef.current();
     setManagementStatus("Loading management data");
     const [profilesResult, codesResult] = await Promise.all([
       supabase
