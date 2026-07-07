@@ -824,7 +824,7 @@ input:disabled {
 
 .management-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 150px auto auto;
+  grid-template-columns: minmax(0, 1fr) 110px 150px auto auto;
   align-items: center;
   gap: 12px;
   min-height: 66px;
@@ -854,6 +854,13 @@ input:disabled {
   margin-top: 3px;
   color: var(--muted);
   overflow-wrap: anywhere;
+}
+
+.usage-minutes {
+  color: var(--akron-blue);
+  font-size: 0.86rem;
+  font-weight: 900;
+  white-space: nowrap;
 }
 
 .management-row.code-row {

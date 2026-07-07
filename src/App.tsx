@@ -152,6 +152,7 @@ type ManagedProfile = {
   id: string;
   email: string;
   display_name: string | null;
+  data: Pick<LawHubData, "usageSeconds"> | null;
   created_at: string;
   updated_at: string;
 };
@@ -168,6 +169,7 @@ type AccessCode = {
 };
 
 type LawHubData = {
+  usageSeconds: number;
   courses: Course[];
   assignments: Assignment[];
   readings: Reading[];
@@ -326,6 +328,7 @@ function daysFromNow(days: number, hour = 9, minute = 0) {
 
 function makeInitialData(): LawHubData {
   return {
+    usageSeconds: 0,
     courses: [
       {
         id: "civ-pro",
@@ -609,6 +612,7 @@ function makeInitialData(): LawHubData {
 
 function makeEmptyData(): LawHubData {
   return {
+    usageSeconds: 0,
     courses: [],
     assignments: [],
     readings: [],
@@ -628,6 +632,9 @@ function normalizeLawHubData(value: unknown, fallback: LawHubData = makeEmptyDat
   if (!isRecord(value)) return fallback;
 
   return {
+    usageSeconds: typeof value.usageSeconds === "number" && Number.isFinite(value.usageSeconds)
+      ? Math.max(0, value.usageSeconds)
+      : fallback.usageSeconds,
     courses: Array.isArray(value.courses) ? (value.courses as Course[]) : fallback.courses,
     assignments: Array.isArray(value.assignments)
       ? (value.assignments as Assignment[])
@@ -645,6 +652,21 @@ function normalizeLawHubData(value: unknown, fallback: LawHubData = makeEmptyDat
       : fallback.connections,
     activities: Array.isArray(value.activities) ? (value.activities as Activity[]) : fallback.activities,
   };
+}
+
+function formatActiveMinutes(seconds?: number | null) {
+  const safeSeconds = Number.isFinite(seconds) ? Math.max(0, seconds as number) : 0;
+  const minutes = Math.floor(safeSeconds / 60);
+  if (minutes < 1) return "0 min";
+  if (minutes < 60) return `${minutes} min`;
+
+  const hours = Math.floor(minutes / 60);
+  const remainingMinutes = minutes % 60;
+  return remainingMinutes ? `${hours} hr ${remainingMinutes} min` : `${hours} hr`;
+}
+
+function getProfileUsageSeconds(profile: ManagedProfile) {
+  return Number.isFinite(profile.data?.usageSeconds) ? Math.max(0, profile.data?.usageSeconds ?? 0) : 0;
 }
 
 function readStoredData() {
@@ -1041,6 +1063,7 @@ function App() {
   const [newCodeValue, setNewCodeValue] = useState(generateAccessCode);
   const [newCodeMaxUses, setNewCodeMaxUses] = useState("1");
   const pendingAccessCodeRef = useRef("");
+  const activeUsageStartedAtRef = useRef<number | null>(null);
   const [syllabusFileName, setSyllabusFileName] = useState("");
   const [cardFileName, setCardFileName] = useState("");
   const [scenarioGrades, setScenarioGrades] = useState<Record<string, Grade>>({
@@ -1252,6 +1275,57 @@ function App() {
   }, [cloudReady, cloudUser, data, isOnline]);
 
   useEffect(() => {
+    if (!cloudUser || !cloudReady) {
+      activeUsageStartedAtRef.current = null;
+      return;
+    }
+
+    function flushActiveUsage() {
+      const startedAt = activeUsageStartedAtRef.current;
+      if (!startedAt) return;
+
+      const now = Date.now();
+      const elapsedSeconds = Math.floor((now - startedAt) / 1000);
+      activeUsageStartedAtRef.current = now;
+
+      if (elapsedSeconds <= 0) return;
+
+      setData((current) => ({
+        ...current,
+        usageSeconds: Math.max(0, (current.usageSeconds ?? 0) + elapsedSeconds),
+      }));
+    }
+
+    function syncVisibilityState() {
+      if (document.visibilityState === "visible") {
+        activeUsageStartedAtRef.current = Date.now();
+        return;
+      }
+
+      flushActiveUsage();
+      activeUsageStartedAtRef.current = null;
+    }
+
+    syncVisibilityState();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") flushActiveUsage();
+    }, 15000);
+
+    window.addEventListener("visibilitychange", syncVisibilityState);
+    window.addEventListener("pagehide", flushActiveUsage);
+    window.addEventListener("beforeunload", flushActiveUsage);
+
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("visibilitychange", syncVisibilityState);
+      window.removeEventListener("pagehide", flushActiveUsage);
+      window.removeEventListener("beforeunload", flushActiveUsage);
+      flushActiveUsage();
+      activeUsageStartedAtRef.current = null;
+    };
+  }, [cloudReady, cloudUser]);
+
+  useEffect(() => {
     if (!isAdmin || !cloudReady) return;
     void loadManagementData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1394,7 +1468,7 @@ function App() {
     const [profilesResult, codesResult] = await Promise.all([
       supabase
         .from("law_hub_profiles")
-        .select("id, email, display_name, created_at, updated_at")
+        .select("id, email, display_name, data, created_at, updated_at")
         .order("created_at", { ascending: false }),
       supabase
         .from("law_hub_access_codes")
@@ -4463,6 +4537,7 @@ function ManagementView({
                     <strong>{profile.display_name || "Unnamed user"}</strong>
                     <small>{profile.email}</small>
                   </span>
+                  <span className="usage-minutes">{formatActiveMinutes(getProfileUsageSeconds(profile))}</span>
                   <span>{formatDate.format(new Date(profile.created_at))}</span>
                   <span className="pill success">active</span>
                   <button
